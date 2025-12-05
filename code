@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz & Puzzle System</title>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- PDF.js + jsPDF + html2canvas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .crossword-grid {
+      display: grid;
+      grid-template-columns: repeat(15, 2rem);
+      gap: 1px;
+    }
+    .crossword-cell {
+      width: 2rem;
+      height: 2rem;
+      text-align: center;
+      font-size: 1.1rem;
+      text-transform: uppercase;
+      background-color: #e5e7eb;
+      color: #111827;
+      border: 1px solid #d1d5db;
+    }
+    .crossword-cell.empty {
+      background-color: transparent;
+      border: none;
+    }
+    .word-search-grid {
+      display: grid;
+      grid-template-columns: repeat(15, 2rem);
+      gap: 2px;
+    }
+    .word-search-cell {
+      width: 2rem;
+      height: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      text-transform: uppercase;
+      background-color: #e5e7eb;
+      color: #111827;
+      cursor: pointer;
+      user-select: none;
+    }
+    .word-search-cell.selected {
+      background-color: #6366f1;
+      color: #ffffff;
+    }
+    .word-search-cell.found {
+      background-color: #22c55e;
+      color: #ffffff;
+    }
+    .mcq-option.correct {
+      background-color: #dcfce7;
+      border-color: #22c55e;
+    }
+    .mcq-option.incorrect {
+      background-color: #fee2e2;
+      border-color: #ef4444;
+    }
+    #printable-area {
+      background-color: #f9fafb;
+      color: #111827;
+      padding: 1rem;
+    }
+  </style>
+</head>
+
+<body class="bg-gradient-to-br from-slate-100 to-indigo-100 min-h-screen flex items-center justify-center text-slate-900">
+
+  <!-- ================= SIGN IN SCREEN ================= -->
+  <div id="auth-screen" class="w-full max-w-md bg-white shadow-xl rounded-2xl p-8 mx-4">
+    <h1 class="text-3xl font-semibold text-center text-slate-900 mb-6">Sign In</h1>
+
+    <form id="login-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+        <input id="login-email" type="email" required
+               class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+               placeholder="you@example.com">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+        <input id="login-password" type="password" required
+               class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+               placeholder="••••••••">
+        <p class="text-xs text-slate-400 mt-1">
+          Demo password for all users: <span class="font-semibold">password</span>
+        </p>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Role</label>
+        <select id="login-role"
+                class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="student">Student</option>
+          <option value="mentor">Mentor</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+
+      <button type="submit"
+              class="w-full mt-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm transition">
+        Sign In
+      </button>
+    </form>
+
+    <div class="mt-6 text-xs text-slate-400">
+      <p class="font-medium text-slate-500 mb-1">Demo Accounts</p>
+      <ul class="space-y-1">
+        <li>Admin: <span class="font-mono">admin@root.com</span></li>
+        <li>Mentor: <span class="font-mono">mentor@example.com</span></li>
+        <li>Student 1: <span class="font-mono">student@example.com</span></li>
+        <li>Student 2: <span class="font-mono">student2@example.com</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= APP WRAPPER (DASHBOARDS) ================= -->
+  <div id="app" class="hidden w-full h-full">
+    <!-- Top bar -->
+    <div class="w-full bg-white shadow-sm">
+      <div class="max-w-6xl mx-auto flex items-center justify-between py-4 px-4">
+        <div>
+          <h1 id="dashboard-title" class="text-xl md:text-2xl font-semibold text-indigo-700">Dashboard</h1>
+          <p id="dashboard-subtitle" class="text-xs md:text-sm text-slate-500"></p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="current-user-label" class="hidden text-xs md:text-sm text-slate-500 md:block"></span>
+          <button id="sign-out-btn"
+                  class="flex items-center gap-2 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-lg">
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Content area -->
+    <div class="w-full min-h-[calc(100vh-64px)] bg-gradient-to-br from-slate-100 to-indigo-100">
+      <div class="max-w-6xl mx-auto py-8 px-4 space-y-6">
+
+        <!-- ========== ADMIN DASHBOARD ========== -->
+        <section id="admin-dashboard" class="hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- All users -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                  <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-indigo-50 text-indigo-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                      <path d="M13 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path fill-rule="evenodd" d="M4 13a4 4 0 018 0v1H4v-1zm10 0a4 4 0 013 3H3a4 4 0 013-3h8z" clip-rule="evenodd" />
+                    </svg>
+                  </span>
+                  All Users
+                </h2>
+                <span id="admin-user-count" class="text-xs font-medium text-slate-500"></span>
+              </div>
+              <div id="admin-users-list" class="space-y-2 text-sm"></div>
+            </div>
+
+            <!-- System settings -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 flex items-center gap-2 mb-2">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-amber-50 text-amber-500">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 2a1 1 0 01.894.553l2 4A1 1 0 0112 8H8a1 1 0 01-.894-1.447l2-4A1 1 0 0110 2zm-3 9a1 1 0 012 0v5a1 1 0 01-2 0v-5zm5 0a1 1 0 012 0v3a1 1 0 01-2 0v-3z" clip-rule="evenodd" />
+                  </svg>
+                </span>
+                System Settings
+              </h2>
+              <p class="text-xs text-slate-500 mb-4">Admin controls for managing system-wide settings.</p>
+
+              <div class="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3">
+                <div>
+                  <p class="text-sm font-medium text-slate-800">Allow New User Sign-ups</p>
+                  <p class="text-xs text-slate-500">Toggle whether new users can register themselves.</p>
+                </div>
+                <button id="toggle-signups"
+                        class="relative inline-flex h-6 w-11 items-center rounded-full bg-indigo-600 transition">
+                  <span id="toggle-signups-knob"
+                        class="inline-block h-5 w-5 transform rounded-full bg-white translate-x-5 transition"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Pending quizzes -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 mb-2">All Pending Quizzes</h2>
+              <p class="text-xs text-slate-500 mb-4">Quizzes that are scheduled but not yet completed.</p>
+              <div id="admin-pending-quizzes" class="space-y-2 text-sm text-slate-700">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+
+            <!-- Completed quizzes -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 mb-2">All Completed Quizzes</h2>
+              <p class="text-xs text-slate-500 mb-4">Submit history across all students.</p>
+              <div id="admin-completed-quizzes" class="space-y-2 text-sm text-slate-700">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== MENTOR DASHBOARD ========== -->
+        <section id="mentor-dashboard" class="hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Generate MCQs / Puzzles -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                  <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-indigo-50 text-indigo-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                      <path d="M4 3a2 2 0 00-2 2v3h2V5h10v10H9v2h5a2 2 0 002-2V5a2 2 0 00-2-2H4z" />
+                      <path d="M8 11a1 1 0 011-1h1V9a1 1 0 112 0v1h1a1 1 0 110 2h-1v1a1 1 0 11-2 0v-1H9a1 1 0 01-1-1z" />
+                      <path d="M3 11a1 1 0 011-1h4a1 1 0 010 2H4a1 1 0 01-1-1z" />
+                    </svg>
+                  </span>
+                  Generate MCQs from Notes
+                </h2>
+              </div>
+
+              <div class="space-y-4 text-sm">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Number of Questions</label>
+                  <input id="mcq-count" type="number" min="1" max="10" value="5"
+                         class="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Upload PDF / Notes</label>
+                  <div class="flex items-center gap-3">
+                    <label for="pdf-upload"
+                           class="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer text-xs font-medium text-slate-600">
+                      Choose file
+                    </label>
+                    <span id="file-name" class="text-xs text-slate-500 truncate">No file chosen</span>
+                    <input id="pdf-upload" type="file" accept=".pdf" class="hidden">
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-1">Max size: 10MB | PDF only</p>
+                </div>
+
+                <div class="flex items-center gap-3 pt-2">
+                  <button id="generate-mcq-btn" disabled
+                          class="bg-indigo-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-lg text-xs transition">
+                    Generate MCQs
+                  </button>
+                  <button id="toggle-advanced-puzzles"
+                          class="text-xs text-indigo-600 hover:text-indigo-700 font-medium">
+                    Show Puzzle Options
+                  </button>
+                </div>
+
+                <!-- Optional puzzle type selection (Wordsearch / Crossword / MCQ) -->
+                <div id="advanced-puzzle-panel" class="hidden mt-4 border-t border-slate-100 pt-4 space-y-3">
+                  <p class="text-xs font-semibold text-slate-600">Interactive Puzzle Mode</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button class="puzzle-type-btn px-3 py-1.5 rounded-full bg-slate-100 text-xs font-medium text-slate-700"
+                            data-type="wordsearch">Word Search</button>
+                    <button class="puzzle-type-btn px-3 py-1.5 rounded-full bg-slate-100 text-xs font-medium text-slate-700"
+                            data-type="crossword">Crossword</button>
+                    <button class="puzzle-type-btn px-3 py-1.5 rounded-full bg-slate-100 text-xs font-medium text-slate-700"
+                            data-type="mcq">MCQ Quiz</button>
+                  </div>
+
+                  <div id="puzzle-options" class="space-y-3 mt-3">
+                    <div id="wordsearch-options" class="hidden">
+                      <label class="block text-xs font-medium text-slate-600 mb-1">
+                        Number of words to find (5–15)
+                      </label>
+                      <input id="wordsearch-count" type="number" min="5" max="15" value="10"
+                             class="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div id="crossword-options" class="hidden">
+                      <label class="block text-xs font-medium text-slate-600 mb-1">
+                        Number of clues to generate (4–8)
+                      </label>
+                      <input id="crossword-clues" type="number" min="4" max="8" value="5"
+                             class="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div id="mcq-options" class="hidden text-xs text-slate-500">
+                      Uses the same MCQs as above.
+                    </div>
+
+                    <button id="generate-puzzle-btn"
+                            class="mt-2 bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-lg">
+                      Generate Puzzle View
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Schedule a quiz -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                  <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-50 text-emerald-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                      <path d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v1h16V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1z" />
+                      <path d="M18 9H2v6a2 2 0 002 2h12a2 2 0 002-2V9z" />
+                    </svg>
+                  </span>
+                  Schedule a Quiz
+                </h2>
+              </div>
+              <p class="text-xs text-slate-500 mb-4">
+                Generate questions first, then schedule a quiz using the generated MCQs.
+              </p>
+
+              <button id="open-schedule-modal"
+                      class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                  <path d="M10 5a1 1 0 011 1v3h3a1 1 0 010 2h-3v3a1 1 0 01-2 0v-3H6a1 1 0 010-2h3V6a1 1 0 011-1z" />
+                </svg>
+                Schedule New Quiz
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Pending quizzes (mentor view) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 mb-2">Pending Quizzes</h2>
+              <p class="text-xs text-slate-500 mb-4">Quizzes assigned to students and waiting for completion.</p>
+              <div id="mentor-pending-quizzes" class="space-y-2 text-sm text-slate-700"></div>
+            </div>
+
+            <!-- Completed quizzes (mentor view) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 mb-2">Completed Quizzes</h2>
+              <p class="text-xs text-slate-500 mb-4">Results of quizzes taken by your students.</p>
+              <div id="mentor-completed-quizzes" class="space-y-2 text-sm text-slate-700"></div>
+            </div>
+          </div>
+
+          <!-- Puzzle display (for mentor interactive view + PDF download) -->
+          <div id="puzzle-display-section" class="hidden bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+            <div id="printable-area">
+              <h3 id="puzzle-title" class="text-lg font-semibold mb-4 text-center"></h3>
+              <div id="puzzle-container" class="flex flex-col lg:flex-row gap-8 items-start justify-center">
+                <div id="grid-container" class="w-full"></div>
+                <div id="words-container" class="w-full lg:w-1/3"></div>
+              </div>
+            </div>
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button id="download-pdf-btn"
+                      class="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 py-2 rounded-lg text-xs">
+                Download as PDF
+              </button>
+              <button id="reset-puzzle-btn"
+                      class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-4 py-2 rounded-lg text-xs">
+                Clear Puzzle Area
+              </button>
+            </div>
+          </div>
+
+          <!-- Loading indicator for mentor -->
+          <div id="loading" class="hidden text-center py-8">
+            <div role="status" class="inline-flex flex-col items-center gap-3">
+              <svg aria-hidden="true"
+                   class="w-8 h-8 text-slate-200 animate-spin fill-indigo-500"
+                   viewBox="0 0 100 101" fill="none"
+                   xmlns="http://www.w3.org/2000/svg">
+                <path d="M100 50.5908C100 78.2051 77.6142 100.591 50 100.591C22.3858 100.591 0 78.2051 0 50.5908C0 22.9766 22.3858 0.59082 50 0.59082C77.6142 0.59082 100 22.9766 100 50.5908ZM9.08144 50.5908C9.08144 73.1895 27.4013 91.5094 50 91.5094C72.5987 91.5094 90.9186 73.1895 90.9186 50.5908C90.9186 27.9921 72.5987 9.67226 50 9.67226C27.4013 9.67226 9.08144 27.9921 9.08144 50.5908Z" fill="currentColor"/>
+                <path d="M93.9676 39.0409C96.393 38.4038 97.8624 35.9116 97.0079 33.5539C95.2932 28.8227 92.871 24.3692 89.8167 20.348C85.8452 15.1192 80.8826 10.7238 75.2124 7.41289C69.5422 4.10194 63.2754 1.94025 56.7698 1.05124C51.7666 0.367541 46.6976 0.446843 41.7345 1.27873C39.2613 1.69328 37.813 4.19778 38.4501 6.62326C39.0873 9.04874 41.5694 10.4717 44.0505 10.1071C47.8511 9.54855 51.7191 9.52689 55.5402 10.0491C60.8642 10.7766 65.9928 12.5457 70.6331 15.2552C75.2735 17.9648 79.3347 21.5619 82.5849 25.841C84.9175 28.9121 86.7997 32.2913 88.1811 35.8758C89.083 38.2158 91.5421 39.6781 93.9676 39.0409Z" fill="currentFill"/>
+              </svg>
+              <p class="text-sm text-slate-600">Generating content…</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== STUDENT DASHBOARD ========== -->
+        <section id="student-dashboard" class="hidden space-y-6">
+          <div class="grid grid-cols-1 gap-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 mb-2 flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-indigo-50 text-indigo-500">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M4 3a2 2 0 00-2 2v2a2 2 0 002 2v7l6-3 6 3v-7a2 2 0 002-2V5a2 2 0 00-2-2H4z" />
+                  </svg>
+                </span>
+                Available Quizzes
+              </h2>
+              <div id="student-available-quizzes" class="space-y-2 text-sm text-slate-700"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+              <h2 class="text-lg font-semibold text-slate-900 mb-2 flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-50 text-emerald-500">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293A1 1 0 006.293 10.707l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                  </svg>
+                </span>
+                Completed Quizzes
+              </h2>
+              <div id="student-completed-quizzes" class="space-y-2 text-sm text-slate-700"></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCHEDULE QUIZ MODAL ================= -->
+  <div id="schedule-modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-20">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-lg font-semibold text-slate-900">Schedule New Quiz</h3>
+        <button id="close-schedule-modal" class="text-slate-400 hover:text-slate-600">
+          ✕
+        </button>
+      </div>
+      <div class="px-6 py-4 overflow-y-auto space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Quiz Title</label>
+          <input id="schedule-title" type="text" placeholder="e.g., Chapter 1 Review"
+                 class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Deadline</label>
+            <input id="schedule-deadline" type="datetime-local"
+                   class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Assign To (Student Email)</label>
+            <input id="schedule-student-email" type="email" placeholder="student@example.com"
+                   class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+
+        <div>
+          <p class="text-xs font-semibold text-slate-600 mb-2">Select Questions</p>
+          <div id="schedule-question-list"
+               class="border border-slate-100 rounded-lg max-h-60 overflow-y-auto divide-y divide-slate-100"></div>
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-100 flex justify-end gap-3">
+        <button id="cancel-schedule"
+                class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">
+          Cancel
+        </button>
+        <button id="confirm-schedule"
+                class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">
+          Create Quiz
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAKE QUIZ MODAL ================= -->
+  <div id="take-quiz-modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-20">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="take-quiz-title" class="text-lg font-semibold text-slate-900">Quiz</h3>
+        <button id="close-take-quiz-modal" class="text-slate-400 hover:text-slate-600">
+          ✕
+        </button>
+      </div>
+      <div id="take-quiz-content" class="px-6 py-4 overflow-y-auto text-sm">
+        <!-- MCQs rendered here -->
+      </div>
+      <div class="px-6 py-4 border-t border-slate-100 flex justify-between items-center">
+        <p id="take-quiz-status" class="text-xs text-slate-500"></p>
+        <button id="submit-quiz-btn"
+                class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">
+          Submit Quiz
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js";
+
+    const { jsPDF } = window.jspdf;
+
+    // ======== Hardcoded demo API key (replace with your own) ========
+    const apiKey = "AIzaSyDPP1keQw1kc98ddMixSKVWuSdINR98cFA";
+
+    // ======== SIMPLE DEMO AUTH DATA ========
+    const users = [
+      { email: "admin@root.com", role: "admin" },
+      { email: "mentor@example.com", role: "mentor" },
+      { email: "student@example.com", role: "student" },
+      { email: "student2@example.com", role: "student" }
+    ];
+
+    let allowSignups = true;
+    let currentUser = null;
+
+    // quiz structure: { id, title, studentEmail, deadline (string), questions, status, score }
+    let quizzes = [];
+    let nextQuizId = 1;
+
+    // puzzle / MCQ generation state
+    let extractedText = "";
+    let words = [];
+    let mcqData = [];
+    let selectedPuzzleType = "mcq";
+
+    const loginForm = document.getElementById("login-form");
+    const authScreen = document.getElementById("auth-screen");
+    const app = document.getElementById("app");
+    const dashboardTitle = document.getElementById("dashboard-title");
+    const dashboardSubtitle = document.getElementById("dashboard-subtitle");
+    const currentUserLabel = document.getElementById("current-user-label");
+    const signOutBtn = document.getElementById("sign-out-btn");
+
+    const adminDashboard = document.getElementById("admin-dashboard");
+    const mentorDashboard = document.getElementById("mentor-dashboard");
+    const studentDashboard = document.getElementById("student-dashboard");
+
+    const loadingIndicator = document.getElementById("loading");
+
+    const pdfUpload = document.getElementById("pdf-upload");
+    const fileNameEl = document.getElementById("file-name");
+    const generateMcqBtn = document.getElementById("generate-mcq-btn");
+    const mcqCountInput = document.getElementById("mcq-count");
+
+    const advancedPuzzlePanel = document.getElementById("advanced-puzzle-panel");
+    const toggleAdvancedPuzzles = document.getElementById("toggle-advanced-puzzles");
+    const puzzleTypeBtns = document.querySelectorAll(".puzzle-type-btn");
+    const puzzleOptionsContainer = document.getElementById("puzzle-options");
+    const wordsearchOptions = document.getElementById("wordsearch-options");
+    const crosswordOptions = document.getElementById("crossword-options");
+    const mcqOptions = document.getElementById("mcq-options");
+    const wordsearchCountInput = document.getElementById("wordsearch-count");
+    const crosswordCluesInput = document.getElementById("crossword-clues");
+    const generatePuzzleBtn = document.getElementById("generate-puzzle-btn");
+
+    const puzzleDisplaySection = document.getElementById("puzzle-display-section");
+    const puzzleTitleEl = document.getElementById("puzzle-title");
+    const gridContainer = document.getElementById("grid-container");
+    const wordsContainer = document.getElementById("words-container");
+    const downloadPdfBtn = document.getElementById("download-pdf-btn");
+    const resetPuzzleBtn = document.getElementById("reset-puzzle-btn");
+
+    // Admin elements
+    const adminUserCount = document.getElementById("admin-user-count");
+    const adminUsersList = document.getElementById("admin-users-list");
+    const toggleSignupsBtn = document.getElementById("toggle-signups");
+    const adminPendingQuizzes = document.getElementById("admin-pending-quizzes");
+    const adminCompletedQuizzes = document.getElementById("admin-completed-quizzes");
+
+    // Mentor quiz lists
+    const mentorPendingQuizzes = document.getElementById("mentor-pending-quizzes");
+    const mentorCompletedQuizzes = document.getElementById("mentor-completed-quizzes");
+
+    // Student quiz lists
+    const studentAvailableQuizzes = document.getElementById("student-available-quizzes");
+    const studentCompletedQuizzes = document.getElementById("student-completed-quizzes");
+
+    // Modals
+    const scheduleModal = document.getElementById("schedule-modal");
+    const closeScheduleModalBtn = document.getElementById("close-schedule-modal");
+    const cancelScheduleBtn = document.getElementById("cancel-schedule");
+    const openScheduleModalBtn = document.getElementById("open-schedule-modal");
+    const scheduleTitleInput = document.getElementById("schedule-title");
+    const scheduleDeadlineInput = document.getElementById("schedule-deadline");
+    const scheduleStudentEmailInput = document.getElementById("schedule-student-email");
+    const scheduleQuestionList = document.getElementById("schedule-question-list");
+    const confirmScheduleBtn = document.getElementById("confirm-schedule");
+
+    const takeQuizModal = document.getElementById("take-quiz-modal");
+    const closeTakeQuizModalBtn = document.getElementById("close-take-quiz-modal");
+    const takeQuizTitleEl = document.getElementById("take-quiz-title");
+    const takeQuizContent = document.getElementById("take-quiz-content");
+    const submitQuizBtn = document.getElementById("submit-quiz-btn");
+    const takeQuizStatus = document.getElementById("take-quiz-status");
+    let currentQuizForStudent = null;
+
+    // ======== AUTH & DASHBOARD SWITCHING ========
+    loginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value.trim();
+      const role = document.getElementById("login-role").value;
+
+      const user = users.find(u => u.email === email && u.role === role);
+      if (!user || password !== "password") {
+        alert("Invalid email/role/password for demo. Use the demo accounts shown.");
+        return;
+      }
+
+      currentUser = { ...user };
+      authScreen.classList.add("hidden");
+      app.classList.remove("hidden");
+      currentUserLabel.classList.remove("hidden");
+      currentUserLabel.textContent = `${currentUser.email} · ${currentUser.role.toUpperCase()}`;
+
+      showDashboardForRole(currentUser.role);
+      renderAllDashboards();
+    });
+
+    signOutBtn.addEventListener("click", () => {
+      currentUser = null;
+      app.classList.add("hidden");
+      authScreen.classList.remove("hidden");
+      loginForm.reset();
+      generateMcqBtn.disabled = true;
+      puzzleDisplaySection.classList.add("hidden");
+    });
+
+    function showDashboardForRole(role) {
+      adminDashboard.classList.add("hidden");
+      mentorDashboard.classList.add("hidden");
+      studentDashboard.classList.add("hidden");
+
+      if (role === "admin") {
+        dashboardTitle.textContent = "Admin Dashboard";
+        dashboardSubtitle.textContent = "";
+        adminDashboard.classList.remove("hidden");
+      } else if (role === "mentor") {
+        dashboardTitle.textContent = "Mentor Dashboard";
+        dashboardSubtitle.textContent = "";
+        mentorDashboard.classList.remove("hidden");
+      } else {
+        dashboardTitle.textContent = "Student Dashboard";
+        dashboardSubtitle.textContent = "";
+        studentDashboard.classList.remove("hidden");
+      }
+    }
+
+    // ======== ADMIN RENDERING ========
+    function renderAdminUsers() {
+      adminUserCount.textContent = `(${users.length})`;
+      adminUsersList.innerHTML = "";
+      users.forEach(u => {
+        const badgeColor =
+          u.role === "admin" ? "bg-rose-50 text-rose-600" :
+          u.role === "mentor" ? "bg-indigo-50 text-indigo-600" :
+          "bg-emerald-50 text-emerald-600";
+
+        const div = document.createElement("div");
+        div.className = "flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2";
+        div.innerHTML = `
+          <div>
+            <p class="text-sm font-medium text-slate-900">${u.email}</p>
+            <p class="text-xs text-slate-500">Role: ${u.role.charAt(0).toUpperCase() + u.role.slice(1)}</p>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide ${badgeColor}">
+            ${u.role}
+          </span>
+        `;
+        adminUsersList.appendChild(div);
+      });
+    }
+
+    function renderAdminQuizzes() {
+      adminPendingQuizzes.innerHTML = "";
+      adminCompletedQuizzes.innerHTML = "";
+
+      const pending = quizzes.filter(q => q.status === "pending");
+      const completed = quizzes.filter(q => q.status === "completed");
+
+      if (!pending.length) {
+        adminPendingQuizzes.innerHTML =
+          `<p class="text-xs text-slate-400">No quizzes pending system-wide.</p>`;
+      } else {
+        pending.forEach(q => {
+          const div = document.createElement("div");
+          div.className = "rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 flex justify-between items-center";
+          div.innerHTML = `
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${q.title}</p>
+              <p class="text-xs text-slate-600">
+                Student: ${q.studentEmail} · Deadline: ${q.deadline || "—"} · ${q.questions.length} Qs
+              </p>
+            </div>
+            <span class="text-[11px] font-semibold text-amber-600 uppercase">Pending</span>
+          `;
+          adminPendingQuizzes.appendChild(div);
+        });
+      }
+
+      if (!completed.length) {
+        adminCompletedQuizzes.innerHTML =
+          `<p class="text-xs text-slate-400">No quizzes completed system-wide.</p>`;
+      } else {
+        completed.forEach(q => {
+          const div = document.createElement("div");
+          div.className = "rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 flex justify-between items-center";
+          div.innerHTML = `
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${q.title}</p>
+              <p class="text-xs text-slate-600">
+                Student: ${q.studentEmail} · ${q.questions.length} Qs
+              </p>
+            </div>
+            <span class="text-[11px] font-semibold text-emerald-600 uppercase">
+              Score: ${q.score ?? 0} / ${q.questions.length}
+            </span>
+          `;
+          adminCompletedQuizzes.appendChild(div);
+        });
+      }
+    }
+
+    toggleSignupsBtn.addEventListener("click", () => {
+      allowSignups = !allowSignups;
+      const knob = document.getElementById("toggle-signups-knob");
+      if (allowSignups) {
+        toggleSignupsBtn.classList.remove("bg-slate-300");
+        toggleSignupsBtn.classList.add("bg-indigo-600");
+        knob.style.transform = "translateX(20px)";
+      } else {
+        toggleSignupsBtn.classList.add("bg-slate-300");
+        toggleSignupsBtn.classList.remove("bg-indigo-600");
+        knob.style.transform = "translateX(0)";
+      }
+    });
+
+    // ======== MENTOR & STUDENT QUIZ RENDERING ========
+    function renderMentorQuizzes() {
+      mentorPendingQuizzes.innerHTML = "";
+      mentorCompletedQuizzes.innerHTML = "";
+
+      const pending = quizzes.filter(q => q.status === "pending");
+      const completed = quizzes.filter(q => q.status === "completed");
+
+      if (!pending.length) {
+        mentorPendingQuizzes.innerHTML =
+          `<p class="text-xs text-slate-400">No quizzes pending.</p>`;
+      } else {
+        pending.forEach(q => {
+          const div = document.createElement("div");
+          div.className = "rounded-xl border border-slate-100 bg-slate-50 px-3 py-2";
+          div.innerHTML = `
+            <p class="text-sm font-semibold text-slate-900">${q.title}</p>
+            <p class="text-xs text-slate-600">
+              Student: ${q.studentEmail} · Deadline: ${q.deadline || "—"} · ${q.questions.length} Qs
+            </p>
+          `;
+          mentorPendingQuizzes.appendChild(div);
+        });
+      }
+
+      if (!completed.length) {
+        mentorCompletedQuizzes.innerHTML =
+          `<p class="text-xs text-slate-400">No quizzes completed yet.</p>`;
+      } else {
+        completed.forEach(q => {
+          const div = document.createElement("div");
+          div.className = "rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 flex justify-between items-center";
+          div.innerHTML = `
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${q.title}</p>
+              <p class="text-xs text-slate-600">Student: ${q.studentEmail}</p>
+            </div>
+            <span class="text-[11px] font-semibold text-emerald-600 uppercase">
+              Score: ${q.score ?? 0} / ${q.questions.length}
+            </span>
+          `;
+          mentorCompletedQuizzes.appendChild(div);
+        });
+      }
+    }
+
+    function renderStudentQuizzes() {
+      if (!currentUser || currentUser.role !== "student") return;
+
+      studentAvailableQuizzes.innerHTML = "";
+      studentCompletedQuizzes.innerHTML = "";
+
+      const myPending = quizzes.filter(q => q.studentEmail === currentUser.email && q.status === "pending");
+      const myCompleted = quizzes.filter(q => q.studentEmail === currentUser.email && q.status === "completed");
+
+      if (!myPending.length) {
+        studentAvailableQuizzes.innerHTML =
+          `<p class="text-xs text-slate-400">No quizzes available right now.</p>`;
+      } else {
+        myPending.forEach(q => {
+          const div = document.createElement("div");
+          div.className =
+            "rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 flex justify-between items-center";
+          div.innerHTML = `
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${q.title}</p>
+              <p class="text-xs text-slate-600">
+                Deadline: ${q.deadline || "—"} · ${q.questions.length} Questions
+              </p>
+            </div>
+            <button data-quiz-id="${q.id}"
+                    class="take-quiz-btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+              Take Quiz
+            </button>
+          `;
+          studentAvailableQuizzes.appendChild(div);
+        });
+
+        studentAvailableQuizzes
+          .querySelectorAll(".take-quiz-btn")
+          .forEach(btn => btn.addEventListener("click", handleOpenQuizForStudent));
+      }
+
+      if (!myCompleted.length) {
+        studentCompletedQuizzes.innerHTML =
+          `<p class="text-xs text-slate-400">No quizzes completed yet.</p>`;
+      } else {
+        myCompleted.forEach(q => {
+          const div = document.createElement("div");
+          div.className =
+            "rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 flex justify-between items-center";
+          div.innerHTML = `
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${q.title}</p>
+              <p class="text-xs text-slate-600">
+                Completed · ${q.questions.length} Questions
+              </p>
+            </div>
+            <span class="text-[11px] font-semibold text-emerald-600 uppercase">
+              Score: ${q.score ?? 0} / ${q.questions.length}
+            </span>
+          `;
+          studentCompletedQuizzes.appendChild(div);
+        });
+      }
+    }
+
+    function renderAllDashboards() {
+      renderAdminUsers();
+      renderAdminQuizzes();
+      renderMentorQuizzes();
+      renderStudentQuizzes();
+    }
+
+    // ======== PDF HANDLING & TEXT EXTRACTION ========
+    pdfUpload.addEventListener("change", () => {
+      if (pdfUpload.files.length > 0) {
+        fileNameEl.textContent = pdfUpload.files[0].name;
+        generateMcqBtn.disabled = false;
+      } else {
+        fileNameEl.textContent = "No file chosen";
+        generateMcqBtn.disabled = true;
+      }
+    });
+
+    async function extractTextFromPdf(file) {
+      const reader = new FileReader();
+      return new Promise((resolve, reject) => {
+        reader.onload = async (e) => {
+          try {
+            const typedarray = new Uint8Array(e.target.result);
+            const pdf = await pdfjsLib.getDocument(typedarray).promise;
+            let text = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+              const page = await pdf.getPage(i);
+              const content = await page.getTextContent();
+              content.items.forEach(item => text += item.str + " ");
+            }
+            resolve(text);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function showLoading(show) {
+      if (show) {
+        loadingIndicator.classList.remove("hidden");
+      } else {
+        loadingIndicator.classList.add("hidden");
+      }
+    }
+
+    // ======== GOOGLE GENERATION: MCQs / CROSSWORD ========
+    async function generateMCQQuiz(apiKey, count) {
+      puzzleDisplaySection.classList.remove("hidden");
+      puzzleTitleEl.textContent = "Multiple-Choice Quiz";
+      gridContainer.innerHTML = "";
+      wordsContainer.classList.add("hidden");
+
+      try {
+        const shortText = extractedText.substring(0, 4000);
+        const apiUrl =
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const payload = {
+          contents: [{
+            parts: [{
+              text: `Based on the following text, create exactly ${count} multiple-choice questions. Each question must have 3 options. One option must be correct. Provide the output as a JSON array with this exact structure: [ { "question": "...", "options": ["...", "...", "..."], "correct_answer_index": 0 } ]. Text: "${shortText}"`
+            }]
+          }],
+          generationConfig: { responseMimeType: "application/json" }
+        };
+
+        const response = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) throw new Error("API request failed");
+        const data = await response.json();
+        const jsonText = data.candidates[0].content.parts[0].text;
+        mcqData = JSON.parse(jsonText);
+        renderMCQQuiz(mcqData, gridContainer, true);
+      } catch (error) {
+        console.error("Error generating MCQ quiz:", error);
+        gridContainer.innerHTML =
+          '<p class="text-sm text-rose-500">Could not generate MCQ quiz. Check API key/PDF.</p>';
+      }
+    }
+
+    async function generateCrossword(apiKey, clueCount) {
+      puzzleDisplaySection.classList.remove("hidden");
+      puzzleTitleEl.textContent = "Crossword";
+      gridContainer.innerHTML = "";
+      wordsContainer.classList.remove("hidden");
+      wordsContainer.innerHTML = "";
+
+      const acrossCount = Math.ceil(clueCount / 2);
+      const downCount = clueCount - acrossCount;
+
+      try {
+        const shortText = extractedText.substring(0, 2000);
+        const apiUrl =
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const payload = {
+          contents: [{
+            parts: [{
+              text: `Based on the following text, create a simple crossword puzzle. Provide ${acrossCount} "across" clues and ${downCount} "down" clues. The answer words must be between 3-7 letters long and present in the text. Format the output as a JSON object with this exact structure: { "across": { "1": {"clue": "...", "answer": "...", "row": 0, "col": 0}, ... }, "down": { "2": {"clue": "...", "answer": "...", "row": 0, "col": 1}, ... } }. Text: "${shortText}"`
+            }]
+          }],
+          generationConfig: { responseMimeType: "application/json" }
+        };
+
+        const response = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) throw new Error("API request failed");
+        const data = await response.json();
+        const jsonText = data.candidates[0].content.parts[0].text;
+        const puzzleData = JSON.parse(jsonText);
+        renderCrossword(puzzleData);
+      } catch (error) {
+        console.error("Error generating crossword:", error);
+        gridContainer.innerHTML =
+          '<p class="text-sm text-rose-500">Could not generate crossword.</p>';
+      }
+    }
+
+    // ======== WORDSEARCH / CROSSWORD / MCQ RENDERING ========
+    function generateWordSearch(wordCount) {
+      puzzleDisplaySection.classList.remove("hidden");
+      puzzleTitleEl.textContent = "Word Search";
+      gridContainer.innerHTML = "";
+      wordsContainer.innerHTML = "";
+      wordsContainer.classList.remove("hidden");
+
+      const gridSize = 15;
+      let grid = Array(gridSize).fill(0).map(() => Array(gridSize).fill(""));
+      const selectedWords = words.sort(() => 0.5 - Math.random()).slice(0, wordCount);
+
+      selectedWords.forEach(word => {
+        let placed = false;
+        for (let i = 0; i < 100; i++) {
+          const dir = Math.random() > 0.5 ? "h" : "v";
+          const r = Math.floor(Math.random() * gridSize);
+          const c = Math.floor(Math.random() * gridSize);
+          if (dir === "h" && c + word.length <= gridSize) {
+            let canPlace = true;
+            for (let j = 0; j < word.length; j++) {
+              if (grid[r][c + j] !== "" && grid[r][c + j] !== word[j]) canPlace = false;
+            }
+            if (canPlace) {
+              for (let j = 0; j < word.length; j++) grid[r][c + j] = word[j];
+              placed = true;
+              break;
+            }
+          } else if (dir === "v" && r + word.length <= gridSize) {
+            let canPlace = true;
+            for (let j = 0; j < word.length; j++) {
+              if (grid[r + j][c] !== "" && grid[r + j][c] !== word[j]) canPlace = false;
+            }
+            if (canPlace) {
+              for (let j = 0; j < word.length; j++) grid[r + j][c] = word[j];
+              placed = true;
+              break;
+            }
+          }
+        }
+      });
+
+      const alphabet = "abcdefghijklmnopqrstuvwxyz";
+      for (let r = 0; r < gridSize; r++) {
+        for (let c = 0; c < gridSize; c++) {
+          if (grid[r][c] === "") {
+            grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+        }
+      }
+
+      const gridEl = document.createElement("div");
+      gridEl.className = "word-search-grid";
+      grid.forEach((row, r) =>
+        row.forEach((cell, c) => {
+          const cellEl = document.createElement("div");
+          cellEl.className = "word-search-cell";
+          cellEl.textContent = cell;
+          cellEl.dataset.row = r;
+          cellEl.dataset.col = c;
+          gridEl.appendChild(cellEl);
+        })
+      );
+      gridContainer.appendChild(gridEl);
+
+      wordsContainer.innerHTML =
+        '<h4 class="text-sm font-semibold mb-2">Find these words:</h4>';
+      const wordListEl = document.createElement("ul");
+      wordListEl.className = "list-disc list-inside text-xs text-slate-700";
+      selectedWords.forEach(word => {
+        const li = document.createElement("li");
+        li.textContent = word;
+        li.id = `word-${word}`;
+        wordListEl.appendChild(li);
+      });
+      wordsContainer.appendChild(wordListEl);
+
+      let selection = [];
+      let isSelecting = false;
+      gridEl.addEventListener("mousedown", e => {
+        if (e.target.classList.contains("word-search-cell")) {
+          isSelecting = true;
+          selection = [e.target];
+          e.target.classList.add("selected");
+        }
+      });
+      gridEl.addEventListener("mouseover", e => {
+        if (
+          isSelecting &&
+          e.target.classList.contains("word-search-cell") &&
+          !selection.includes(e.target)
+        ) {
+          selection.push(e.target);
+          e.target.classList.add("selected");
+        }
+      });
+      document.body.addEventListener("mouseup", () => {
+        if (isSelecting) {
+          const selectedWord = selection.map(cell => cell.textContent).join("");
+          const reversedSelectedWord = selectedWord.split("").reverse().join("");
+          let found = false;
+
+          if (selectedWords.includes(selectedWord)) {
+            document.getElementById(`word-${selectedWord}`).style.textDecoration = "line-through";
+            found = true;
+          } else if (selectedWords.includes(reversedSelectedWord)) {
+            document.getElementById(`word-${reversedSelectedWord}`).style.textDecoration =
+              "line-through";
+            found = true;
+          }
+
+          selection.forEach(cell => {
+            cell.classList.remove("selected");
+            if (found) cell.classList.add("found");
+          });
+          isSelecting = false;
+          selection = [];
+        }
+      });
+    }
+
+    function renderCrossword(puzzleData) {
+      gridContainer.innerHTML = "";
+      wordsContainer.innerHTML = "";
+      wordsContainer.classList.remove("hidden");
+
+      const gridSize = 15;
+      let grid = Array(gridSize).fill(0).map(() => Array(gridSize).fill(null));
+      let clues = {};
+
+      for (const dir of ["across", "down"]) {
+        if (!puzzleData[dir]) continue;
+        for (const num in puzzleData[dir]) {
+          const { clue, answer, row, col } = puzzleData[dir][num];
+          clues[num] = { clue, dir };
+          for (let i = 0; i < answer.length; i++) {
+            const r = dir === "down" ? row + i : row;
+            const c = dir === "across" ? col + i : col;
+            if (r < gridSize && c < gridSize) {
+              if (!grid[r][c]) grid[r][c] = { letter: answer[i] };
+              if (i === 0) grid[r][c].number = num;
+            }
+          }
+        }
+      }
+
+      const gridEl = document.createElement("div");
+      gridEl.className = "crossword-grid";
+      grid.forEach(row =>
+        row.forEach(cellData => {
+          const cellEl = document.createElement("div");
+          if (cellData) {
+            cellEl.className = "crossword-cell relative";
+            cellEl.innerHTML =
+              '<input type="text" maxlength="1" class="w-full h-full bg-transparent text-center outline-none uppercase text-sm">';
+            if (cellData.number) {
+              const span = document.createElement("span");
+              span.textContent = cellData.number;
+              span.className =
+                "absolute top-0 left-1 text-[9px] text-slate-500";
+              cellEl.appendChild(span);
+            }
+          } else {
+            cellEl.className = "crossword-cell empty";
+          }
+          gridEl.appendChild(cellEl);
+        })
+      );
+      gridContainer.appendChild(gridEl);
+
+      wordsContainer.innerHTML = '<h4 class="text-sm font-semibold mb-2">Clues:</h4>';
+      const acrossEl = document.createElement("div");
+      acrossEl.innerHTML = '<h5 class="font-semibold text-xs mt-2">Across</h5>';
+      const downEl = document.createElement("div");
+      downEl.innerHTML = '<h5 class="font-semibold text-xs mt-2">Down</h5>';
+
+      const sortedClues = Object.keys(clues).sort((a, b) => parseInt(a) - parseInt(b));
+      sortedClues.forEach(num => {
+        const p = document.createElement("p");
+        p.className = "text-xs text-slate-700 my-1";
+        p.textContent = `${num}. ${clues[num].clue}`;
+        if (clues[num].dir === "across") acrossEl.appendChild(p);
+        else downEl.appendChild(p);
+      });
+      wordsContainer.appendChild(acrossEl);
+      wordsContainer.appendChild(downEl);
+    }
+
+    function renderMCQQuiz(quizData, container, showCheckButton) {
+      container.innerHTML = "";
+      quizData.forEach((item, index) => {
+        const questionBlock = document.createElement("div");
+        questionBlock.className = "mb-4 bg-slate-50 border border-slate-100 p-3 rounded-lg";
+        questionBlock.dataset.correctIndex = item.correct_answer_index;
+
+        const questionText = document.createElement("p");
+        questionText.className = "font-semibold text-sm mb-2";
+        questionText.textContent = `${index + 1}. ${item.question}`;
+        questionBlock.appendChild(questionText);
+
+        item.options.forEach((option, optionIndex) => {
+          const optionLabel = document.createElement("label");
+          optionLabel.className =
+            "mcq-option block px-3 py-2 mb-1 rounded-md border border-slate-200 hover:bg-slate-100 cursor-pointer text-xs";
+          const radioInput = document.createElement("input");
+          radioInput.type = "radio";
+          radioInput.name = `question-${index}`;
+          radioInput.value = optionIndex;
+          radioInput.className = "mr-2";
+          optionLabel.appendChild(radioInput);
+          optionLabel.append(option);
+          questionBlock.appendChild(optionLabel);
+        });
+
+        container.appendChild(questionBlock);
+      });
+
+      if (showCheckButton) {
+        const checkBtn = document.createElement("button");
+        checkBtn.id = "check-mcq-btn";
+        checkBtn.textContent = "Check Answers";
+        checkBtn.className =
+          "bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-4 rounded-lg text-xs mt-2";
+        container.appendChild(checkBtn);
+
+        checkBtn.addEventListener("click", () => {
+          container.querySelectorAll("[data-correct-index]").forEach(block => {
+            const correctIndex = parseInt(block.dataset.correctIndex, 10);
+            const selectedRadio = block.querySelector('input[type="radio"]:checked');
+
+            block.querySelectorAll(".mcq-option").forEach(label => {
+              label.classList.remove("correct", "incorrect");
+              label.querySelector("input").disabled = true;
+            });
+
+            if (selectedRadio) {
+              const selectedIndex = parseInt(selectedRadio.value, 10);
+              if (selectedIndex === correctIndex) {
+                selectedRadio.parentElement.classList.add("correct");
+              } else {
+                selectedRadio.parentElement.classList.add("incorrect");
+                block.querySelectorAll(".mcq-option")[correctIndex].classList.add("correct");
+              }
+            } else {
+              block.querySelectorAll(".mcq-option")[correctIndex].classList.add("correct");
+            }
+          });
+          checkBtn.disabled = true;
+        });
+      }
+    }
+
+    // ======== MENTOR UI EVENTS ========
+    generateMcqBtn.addEventListener("click", async () => {
+      if (pdfUpload.files.length === 0) return;
+      showLoading(true);
+      try {
+        extractedText = await extractTextFromPdf(pdfUpload.files[0]);
+        words = [...new Set(extractedText.toLowerCase().match(/\b[a-z]{4,10}\b/g) || [])];
+        await generateMCQQuiz(apiKey, parseInt(mcqCountInput.value, 10));
+        alert("MCQs generated! You can preview them below or schedule a quiz.");
+      } catch (err) {
+        console.error("Error processing PDF:", err);
+        alert("Could not process the PDF.");
+      } finally {
+        showLoading(false);
+      }
+    });
+
+    toggleAdvancedPuzzles.addEventListener("click", () => {
+      advancedPuzzlePanel.classList.toggle("hidden");
+    });
+
+    puzzleTypeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        selectedPuzzleType = btn.dataset.type;
+        puzzleTypeBtns.forEach(b => b.classList.remove("bg-indigo-600", "text-white"));
+        btn.classList.add("bg-indigo-600", "text-white");
+
+        [wordsearchOptions, crosswordOptions, mcqOptions].forEach(el => el.classList.add("hidden"));
+        if (selectedPuzzleType === "wordsearch") wordsearchOptions.classList.remove("hidden");
+        else if (selectedPuzzleType === "crossword") crosswordOptions.classList.remove("hidden");
+        else mcqOptions.classList.remove("hidden");
+      });
+    });
+
+    generatePuzzleBtn.addEventListener("click", async () => {
+      if (!extractedText) {
+        alert("Upload a PDF and generate MCQs (extract text) first.");
+        return;
+      }
+      showLoading(true);
+      try {
+        if (selectedPuzzleType === "wordsearch") {
+          generateWordSearch(parseInt(wordsearchCountInput.value, 10));
+        } else if (selectedPuzzleType === "crossword") {
+          await generateCrossword(apiKey, parseInt(crosswordCluesInput.value, 10));
+        } else {
+          // MCQ puzzle view
+          puzzleDisplaySection.classList.remove("hidden");
+          puzzleTitleEl.textContent = "Multiple-Choice Quiz";
+          wordsContainer.classList.add("hidden");
+          renderMCQQuiz(mcqData, gridContainer, true);
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        showLoading(false);
+      }
+    });
+
+    resetPuzzleBtn.addEventListener("click", () => {
+      puzzleDisplaySection.classList.add("hidden");
+      puzzleTitleEl.textContent = "";
+      gridContainer.innerHTML = "";
+      wordsContainer.innerHTML = "";
+    });
+
+    // ======== DOWNLOAD PUZZLE AS PDF ========
+    downloadPdfBtn.addEventListener("click", () => {
+      const element = document.getElementById("printable-area");
+      const pdfTitle = puzzleTitleEl.textContent || "Puzzle";
+      const puzzleContainer = document.getElementById("puzzle-container");
+      const checkAnswersBtn = document.getElementById("check-mcq-btn");
+      let answerKeyEl = null;
+
+      const originalFlexDirection = puzzleContainer.style.flexDirection;
+      puzzleContainer.style.flexDirection = "column";
+      if (checkAnswersBtn) checkAnswersBtn.style.display = "none";
+
+      if (selectedPuzzleType === "mcq" && mcqData.length > 0) {
+        answerKeyEl = document.createElement("div");
+        answerKeyEl.className = "mt-4 pt-4 border-t border-slate-200 text-xs";
+        let answerHTML = '<h4 class="font-semibold mb-2">Answer Key</h4><ol class="list-decimal list-inside">';
+        mcqData.forEach((item, index) => {
+          const correctAnswer = item.options[item.correct_answer_index];
+          answerHTML += `<li class="mb-1">${index + 1}. ${correctAnswer}</li>`;
+        });
+        answerHTML += "</ol>";
+        answerKeyEl.innerHTML = answerHTML;
+        element.appendChild(answerKeyEl);
+      }
+
+      html2canvas(element, {
+        backgroundColor: "#f9fafb",
+        scale: 2
+      }).then(canvas => {
+        const imgData = canvas.toDataURL("image/png");
+        const pdf = new jsPDF({
+          orientation: "portrait",
+          unit: "px",
+          format: "a4"
+        });
+
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = pdf.internal.pageSize.getHeight();
+        const canvasAspectRatio = canvas.width / canvas.height;
+        const pdfAspectRatio = pdfWidth / pdfHeight;
+
+        let finalWidth, finalHeight;
+        if (canvasAspectRatio > pdfAspectRatio) {
+          finalWidth = pdfWidth;
+          finalHeight = pdfWidth / canvasAspectRatio;
+        } else {
+          finalHeight = pdfHeight;
+          finalWidth = pdfHeight * canvasAspectRatio;
+        }
+
+        const x = (pdfWidth - finalWidth) / 2;
+        const y = (pdfHeight - finalHeight) / 2;
+        pdf.addImage(imgData, "PNG", x, y, finalWidth, finalHeight);
+        pdf.save(`${pdfTitle.replace(/\s+/g, "-")}.pdf`);
+
+        puzzleContainer.style.flexDirection = originalFlexDirection;
+        if (checkAnswersBtn) checkAnswersBtn.style.display = "";
+        if (answerKeyEl) element.removeChild(answerKeyEl);
+      });
+    });
+
+    // ======== SCHEDULE QUIZ MODAL ========
+    openScheduleModalBtn.addEventListener("click", () => {
+      if (!mcqData.length) {
+        alert("Generate MCQs first before scheduling a quiz.");
+        return;
+      }
+      scheduleTitleInput.value = "";
+      scheduleDeadlineInput.value = "";
+      scheduleStudentEmailInput.value = "student@example.com";
+      scheduleQuestionList.innerHTML = "";
+
+      mcqData.forEach((q, index) => {
+        const row = document.createElement("label");
+        row.className = "flex items-start gap-2 px-3 py-2 text-xs";
+        row.innerHTML = `
+          <input type="checkbox" class="mt-1" data-question-index="${index}" checked>
+          <div>
+            <p class="font-semibold text-slate-800">${index + 1}. ${q.question}</p>
+            <p class="text-[11px] text-slate-500">Options: ${q.options.join(", ")}</p>
+          </div>
+        `;
+        scheduleQuestionList.appendChild(row);
+      });
+
+      scheduleModal.classList.remove("hidden");
+      scheduleModal.classList.add("flex");
+    });
+
+    function closeScheduleModal() {
+      scheduleModal.classList.add("hidden");
+      scheduleModal.classList.remove("flex");
+    }
+
+    closeScheduleModalBtn.addEventListener("click", closeScheduleModal);
+    cancelScheduleBtn.addEventListener("click", closeScheduleModal);
+
+    confirmScheduleBtn.addEventListener("click", () => {
+      const title = scheduleTitleInput.value.trim() || "Untitled Quiz";
+      const deadline = scheduleDeadlineInput.value;
+      const studentEmail = scheduleStudentEmailInput.value.trim();
+
+      if (!studentEmail) {
+        alert("Please provide a student email.");
+        return;
+      }
+
+      const selectedIndexes = Array.from(
+        scheduleQuestionList.querySelectorAll("input[type='checkbox']:checked")
+      ).map(cb => parseInt(cb.dataset.questionIndex, 10));
+
+      if (!selectedIndexes.length) {
+        alert("Select at least one question.");
+        return;
+      }
+
+      const questions = selectedIndexes.map(i => mcqData[i]);
+
+      quizzes.push({
+        id: nextQuizId++,
+        title,
+        studentEmail,
+        deadline,
+        questions,
+        status: "pending",
+        score: null
+      });
+
+      closeScheduleModal();
+      renderAllDashboards();
+      alert("Quiz scheduled successfully!");
+    });
+
+    // ======== STUDENT TAKE QUIZ MODAL ========
+    function handleOpenQuizForStudent(e) {
+      const quizId = parseInt(e.currentTarget.dataset.quizId, 10);
+      const quiz = quizzes.find(q => q.id === quizId);
+      if (!quiz) return;
+
+      currentQuizForStudent = quiz;
+      takeQuizTitleEl.textContent = quiz.title;
+      takeQuizStatus.textContent = "";
+      submitQuizBtn.disabled = false;
+
+      // render quiz MCQs
+      takeQuizContent.innerHTML = "";
+      quiz.questions.forEach((item, index) => {
+        const questionBlock = document.createElement("div");
+        questionBlock.className = "mb-4 bg-slate-50 border border-slate-100 p-3 rounded-lg";
+        questionBlock.dataset.correctIndex = item.correct_answer_index;
+
+        const questionText = document.createElement("p");
+        questionText.className = "font-semibold text-sm mb-2";
+        questionText.textContent = `${index + 1}. ${item.question}`;
+        questionBlock.appendChild(questionText);
+
+        item.options.forEach((option, optionIndex) => {
+          const optionLabel = document.createElement("label");
+          optionLabel.className =
+            "mcq-option block px-3 py-2 mb-1 rounded-md border border-slate-200 hover:bg-slate-100 cursor-pointer text-xs";
+          const radioInput = document.createElement("input");
+          radioInput.type = "radio";
+          radioInput.name = `take-question-${index}`;
+          radioInput.value = optionIndex;
+          radioInput.className = "mr-2";
+          optionLabel.appendChild(radioInput);
+          optionLabel.append(option);
+          questionBlock.appendChild(optionLabel);
+        });
+
+        takeQuizContent.appendChild(questionBlock);
+      });
+
+      takeQuizModal.classList.remove("hidden");
+      takeQuizModal.classList.add("flex");
+    }
+
+    function closeTakeQuizModal() {
+      takeQuizModal.classList.add("hidden");
+      takeQuizModal.classList.remove("flex");
+      currentQuizForStudent = null;
+    }
+
+    closeTakeQuizModalBtn.addEventListener("click", closeTakeQuizModal);
+
+    submitQuizBtn.addEventListener("click", () => {
+      if (!currentQuizForStudent) return;
+
+      const blocks = takeQuizContent.querySelectorAll("[data-correct-index]");
+      let score = 0;
+
+      blocks.forEach((block, index) => {
+        const correctIndex = parseInt(block.dataset.correctIndex, 10);
+        const selectedRadio = block.querySelector("input[type='radio']:checked");
+
+        block.querySelectorAll(".mcq-option").forEach(label => {
+          label.classList.remove("correct", "incorrect");
+          label.querySelector("input").disabled = true;
+        });
+
+        if (selectedRadio) {
+          const selectedIndex = parseInt(selectedRadio.value, 10);
+          if (selectedIndex === correctIndex) {
+            score += 1;
+            selectedRadio.parentElement.classList.add("correct");
+          } else {
+            selectedRadio.parentElement.classList.add("incorrect");
+            block.querySelectorAll(".mcq-option")[correctIndex].classList.add("correct");
+          }
+        } else {
+          block.querySelectorAll(".mcq-option")[correctIndex].classList.add("correct");
+        }
+      });
+
+      currentQuizForStudent.status = "completed";
+      currentQuizForStudent.score = score;
+      submitQuizBtn.disabled = true;
+      takeQuizStatus.textContent = `Your score: ${score} / ${currentQuizForStudent.questions.length}`;
+      renderAllDashboards();
+    });
+
+    // initial admin users render (even before login for consistent state)
+    renderAdminUsers();
+  </script>
+</body>
+</html>
